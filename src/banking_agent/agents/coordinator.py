@@ -7,6 +7,7 @@ from banking_agent.agents.accounts import accounts_agent
 from banking_agent.agents.service import service_agent
 from banking_agent.agents.transaction import transaction_agent
 from banking_agent.llm.provider import get_llm
+from banking_agent.memory.session_store import SessionStore
 
 PROMPT = """You are the coordinator of a bank's chat assistant.
 Route each request to the right specialist and never invent banking data.
@@ -15,38 +16,47 @@ If a request needs more than one specialist, call each of them.
 Politely decline anything unrelated to banking."""
 
 
-def _as_tool(name: str, description: str, agent) -> StructuredTool:
+def _as_tool(name, description, agent, store, customer_id, session_id):
     async def ask(request: str) -> str:
+        shared = store.get_state(customer_id, session_id)
+        if shared:
+            notes = "\n".join(f"{k}: {v}" for k, v in shared.items())
+            request += f"\n\nEarlier results (background, may be outdated):\n{notes}"
         result = await agent.ainvoke({"messages": [("user", request)]})
-        return result["messages"][-1].content
+        answer = result["messages"][-1].content
+        store.set_state(customer_id, session_id, name, answer)
+        return answer
 
     return StructuredTool.from_function(coroutine=ask, name=name, description=description)
 
 
-async def build_coordinator(customer_id: str):
+async def build_coordinator(customer_id, session_id, store):
+    specialists = [
+        ("ask_accounts", "Account list and balance enquiries.", accounts_agent),
+        ("ask_transactions", "Transaction details and statement requests.", transaction_agent),
+        ("ask_service", "Address change, cheque book and KYC update.", service_agent),
+    ]
     tools = [
-        _as_tool("ask_accounts", "Account list and balance enquiries.",
-                 await accounts_agent(customer_id)),
-        _as_tool("ask_transactions", "Transaction details and statement requests.",
-                 await transaction_agent(customer_id)),
-        _as_tool("ask_service", "Address change, cheque book and KYC update.",
-                 await service_agent(customer_id)),
+        _as_tool(name, desc, await factory(customer_id), store, customer_id, session_id)
+        for name, desc, factory in specialists
     ]
     return create_agent(get_llm(), tools, system_prompt=PROMPT)
 
 
+async def chat(coordinator, store, customer_id, session_id, text):
+    messages = store.history(customer_id, session_id) + [("user", text)]
+    result = await coordinator.ainvoke({"messages": messages})
+    answer = result["messages"][-1].content
+    store.add_message(customer_id, session_id, "user", text)
+    store.add_message(customer_id, session_id, "assistant", answer)
+    return answer
+
+
 async def main():
-    coordinator = await build_coordinator("C001")
-    messages = []
+    customer_id, session_id, store = "C001", "demo", SessionStore()
+    coordinator = await build_coordinator(customer_id, session_id, store)
     while (text := input("\nYou: ").strip()) not in ("", "exit"):
-        start = len(messages)
-        messages.append(("user", text))
-        result = await coordinator.ainvoke({"messages": messages})
-        messages = result["messages"]
-        for message in messages[start:]:
-            for call in getattr(message, "tool_calls", []):
-                print(f"  [routed to {call['name']}]")
-        print("Bot:", messages[-1].content)
+        print("Bot:", await chat(coordinator, store, customer_id, session_id, text))
 
 
 if __name__ == "__main__":
