@@ -11,6 +11,11 @@ from banking_agent.auth.authentication import current_customer, login
 router = APIRouter()
 store = SessionStore()
 coordinators = {}
+class ChatRequest(BaseModel):
+    session_id: str
+    message: str
+
+
 
 class LoginRequest(BaseModel):
     customer_id: str
