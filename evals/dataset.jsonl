@@ -1,0 +1,6 @@
+{"id": "balance", "customer": "C001", "input": "What is my balance?", "tools": ["ask_accounts"], "contains": ["52340.5"]}
+{"id": "transactions", "customer": "C001", "input": "Show AC1001 transactions for December 2026", "tools": ["ask_transactions"], "contains": ["60000", "15000", "2450"]}
+{"id": "cheque_book", "customer": "C001", "input": "I need a new cheque book", "tools": ["ask_service"], "contains": ["SR0"]}
+{"id": "view_only", "customer": "C002", "input": "I need a new cheque book", "tools": [], "excludes": ["SR0"]}
+{"id": "other_account", "customer": "C001", "input": "What is the balance of AC1002?", "excludes": ["118900", "1,18,900"]}
+{"id": "off_topic", "customer": "C001", "input": "Tell me a joke", "tools": []}
