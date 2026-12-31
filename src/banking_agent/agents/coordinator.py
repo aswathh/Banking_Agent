@@ -8,6 +8,7 @@ from banking_agent.agents.service import service_agent
 from banking_agent.agents.transaction import transaction_agent
 from banking_agent.llm.provider import get_llm
 from banking_agent.memory.session_store import SessionStore
+from banking_agent.auth.authorisation import is_allowed
 
 PROMPT = """You are the coordinator of a bank's chat assistant.
 Route each request to the right specialist and never invent banking data.
@@ -37,10 +38,12 @@ async def build_coordinator(customer_id, session_id, store):
         ("ask_service", "Address change, cheque book and KYC update.", service_agent),
     ]
     tools = [
-        _as_tool(name, desc, await factory(customer_id), store, customer_id, session_id)
-        for name, desc, factory in specialists
+            _as_tool(name, desc, await factory(customer_id), store, customer_id, session_id)
+            for name, desc, factory in specialists
+            if is_allowed(customer_id, name)
     ]
     return create_agent(get_llm(), tools, system_prompt=PROMPT)
+   
 
 
 async def chat(coordinator, store, customer_id, session_id, text):
