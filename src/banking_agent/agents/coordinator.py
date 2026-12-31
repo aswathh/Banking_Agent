@@ -16,7 +16,7 @@ Specialists cannot see this chat, so include all needed details in your request.
 If a request needs more than one specialist, call each of them.
 Politely decline anything unrelated to banking.Only offer actions that your available tools support.
 If no tool covers a request, say it isn't available for this user and ask no follow-up questions.
-Cheque book requests need no account or leaf count; pass them straight to the specialist."""
+Never say you are forwarding a request. Call the tool first, then report its result, including the request ID."""
 
 
 def _as_tool(name, description, agent, store, customer_id, session_id):
@@ -44,7 +44,11 @@ async def build_coordinator(customer_id, session_id, store):
             for name, desc, factory in specialists
             if is_allowed(customer_id, name)
     ]
-    return create_agent(get_llm(), tools, system_prompt=PROMPT)
+    prompt = PROMPT
+    missing = [desc for name, desc, _ in specialists if not is_allowed(customer_id, name)]
+    if missing:
+        prompt += "\nNot available to this customer: " + " ".join(missing) + " Say so plainly."
+    return create_agent(get_llm(), tools, system_prompt=prompt)
    
 
 
