@@ -10,6 +10,10 @@ from banking_agent.llm.provider import get_llm
 from banking_agent.memory.session_store import SessionStore
 from banking_agent.auth.authorisation import is_allowed
 from banking_agent.guardrails.pii_redaction import redact
+from langfuse import propagate_attributes
+from langfuse.langchain import CallbackHandler
+
+from banking_agent.observability import tracing  # sets up Langfuse
 
 PROMPT = """You are the coordinator of a bank's chat assistant.
 Route each request to the right specialist and never invent banking data.
@@ -55,9 +59,11 @@ async def build_coordinator(customer_id, session_id, store):
 
 
 async def chat(coordinator, store, customer_id, session_id, text):
-    text = redact(text)  # before the LLM and the database see it
+    text = redact(text)
     messages = store.history(customer_id, session_id) + [("user", text)]
-    result = await coordinator.ainvoke({"messages": messages})
+    with propagate_attributes(user_id=customer_id, session_id=session_id):
+        result = await coordinator.ainvoke(
+            {"messages": messages}, config={"callbacks": [CallbackHandler()]})
     answer = redact(result["messages"][-1].content)
     store.add_message(customer_id, session_id, "user", text)
     store.add_message(customer_id, session_id, "assistant", answer)
