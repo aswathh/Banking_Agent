@@ -19,4 +19,4 @@ if prompt := st.chat_input("How can I help?"):
     )
     reply = response.json()["reply"] if response.ok else f"Error {response.status_code}"
     st.chat_message("assistant").text(reply)
-    st.session_state.messages += [("user", prompt), ("assistant", reply)
+    st.session_state.messages += [("user", prompt), ("assistant", reply)]
